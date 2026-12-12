@@ -586,7 +586,7 @@ class DataStudioView extends ItemView {
         };
 
         this.outputContainer = footer.createEl("div", { cls: "ds-output-area" });
-        this.outputContainer.innerHTML = `<div class='ds-placeholder'>${t(this.plugin.settings.language, "console_ready")}</div>`;
+        this.outputContainer.createDiv({ cls: "ds-placeholder", text: t(this.plugin.settings.language, "console_ready") });
 
         this.varContainer = footer.createEl("div", { cls: "ds-output-area ds-hidden" });
         this.pipContainer = footer.createEl("div", { cls: "ds-output-area ds-hidden" });
@@ -612,7 +612,7 @@ class DataStudioView extends ItemView {
 
         // Clear placeholder
         if (this.outputContainer.querySelector('.ds-placeholder') || this.outputContainer.querySelector('h5')) {
-            this.outputContainer.innerHTML = '';
+            this.outputContainer.empty();
         }
 
         const entry = this.outputContainer.createEl("div", { cls: "ds-log-entry" });
@@ -648,7 +648,9 @@ class DataStudioView extends ItemView {
         // Header du Log
         const titleRow = entry.createEl("div", { cls: "ds-log-title-row" });
         const title = titleRow.createEl("span", { cls: "ds-log-title" });
-        title.innerHTML = `<strong>Bloc #${blockIndex + 1}</strong> <span style='font-size:0.8em; color:var(--text-muted)'>${new Date().toLocaleTimeString()}</span>`;
+        title.createEl("strong", { text: `Bloc #${blockIndex + 1}` });
+        title.appendText(" ");
+        title.createSpan({ cls: "ds-log-time", text: new Date().toLocaleTimeString() });
 
         if (fromRunAll) {
             titleRow.createEl("span", { text: t(this.plugin.settings.language, "from_run_all"), cls: "ds-run-all-badge" });
@@ -656,19 +658,10 @@ class DataStudioView extends ItemView {
 
         if (result.error) {
             // Display full traceback inside a pre block to preserve < and > and newlines
-            const errorBlock = document.createElement('pre');
-            errorBlock.className = 'ds-log-error';
-            errorBlock.style.background = 'var(--background-modifier-error, #3a2323)';
-            errorBlock.style.color = 'var(--text-error, #ffb3b3)';
-            errorBlock.style.padding = '1em';
-            errorBlock.style.borderRadius = '8px';
-            errorBlock.style.whiteSpace = 'pre-wrap';
-            errorBlock.style.wordBreak = 'break-word';
-            errorBlock.style.overflowWrap = 'anywhere';
+            const errorBlock = entry.createEl('pre', { cls: 'ds-log-error ds-log-error-box' });
             // Use textContent to safely display < and > without HTML interpretation
             errorBlock.textContent = (result.error || '').trim();
-            entry.appendChild(errorBlock);
-            title.style.color = "var(--text-error)";
+            title.addClass("ds-log-title-error");
 
             // If result.text is present but looks like a callout (starts with '>'), skip it
             if (result.text && result.text.trim() && !result.text.trim().startsWith('>')) {
@@ -700,7 +693,10 @@ class DataStudioView extends ItemView {
     }
 
     clearConsole() {
-        if (this.outputContainer) this.outputContainer.innerHTML = `<div class='ds-placeholder'>${t(this.plugin.settings.language, "console_ready")}</div>`;
+        if (this.outputContainer) {
+            this.outputContainer.empty();
+            this.outputContainer.createDiv({ cls: "ds-placeholder", text: t(this.plugin.settings.language, "console_ready") });
+        }
     }
 
     renderList() {
@@ -962,7 +958,7 @@ class DataStudioView extends ItemView {
             loading = this.varContainer.createEl("div", { text: t(this.plugin.settings.language, "loading_vars"), cls: "ds-var-loading ds-placeholder-mini" });
         } else {
             loading = loadingIndicator as HTMLElement;
-            loading.style.display = 'block';
+            loading.removeClass('ds-hidden');
         }
 
         const res = await this.plugin.executePython(`
@@ -990,7 +986,7 @@ vars_dict = {
 print(json.dumps(vars_dict))
         `, false);
 
-        loading.style.display = 'none';
+        loading.addClass('ds-hidden');
 
         if (res.error) {
             // Show error without clearing everything
@@ -1623,7 +1619,10 @@ export default class PyDataPlugin extends Plugin {
     pyodide: any = null;
     pyodideReady: boolean = false;
     isInitializing: Promise<void> | null = null;
-    view: DataStudioView | null = null;
+    get view(): DataStudioView | null {
+        const leaf = this.app.workspace.getLeavesOfType(VIEW_TYPE_DATA_STUDIO)[0];
+        return leaf?.view instanceof DataStudioView ? leaf.view : null;
+    }
     settings: PyDataSettings;
     workerManager: PyodideWorkerManager | null = null;
     useWorker: boolean = true; // Use Web Worker for non-blocking UI
@@ -1637,7 +1636,7 @@ export default class PyDataPlugin extends Plugin {
             console.log("PyData: Mobile detected, disabling worker for Obsidian Bridge compatibility.");
         }
 
-        this.registerView(VIEW_TYPE_DATA_STUDIO, (leaf) => (this.view = new DataStudioView(leaf, this)));
+        this.registerView(VIEW_TYPE_DATA_STUDIO, (leaf) => new DataStudioView(leaf, this));
         this.addRibbonIcon('activity', 'Python Data Studio', () => this.activateView());
         this.addSettingTab(new PyDataSettingTab(this.app, this));
         this.registerEditorExtension(codeBlockButtonPlugin(this));
@@ -1941,13 +1940,11 @@ export default class PyDataPlugin extends Plugin {
         const leaves = workspace.getLeavesOfType(VIEW_TYPE_DATA_STUDIO);
         if (leaves.length > 0) {
             leaf = leaves[0];
-            if (leaf.view instanceof DataStudioView) this.view = leaf.view;
         } else {
             leaf = workspace.getRightLeaf(false);
             await leaf.setViewState({ type: VIEW_TYPE_DATA_STUDIO, active: true });
-            if (leaf.view instanceof DataStudioView) this.view = leaf.view;
         }
-        workspace.revealLeaf(leaf);
+        await workspace.revealLeaf(leaf);
     }
 
     async loadSettings() {
@@ -2012,10 +2009,8 @@ export default class PyDataPlugin extends Plugin {
                 // Fallback to main thread (legacy mode)
                 await this.withNodeGlobalsHidden(async () => {
                     if (!window.loadPyodide) {
-                        const script = document.createElement('script');
-                        script.src = `${PYODIDE_BASE}pyodide.js`;
-                        document.head.appendChild(script);
-                        await new Promise(r => script.onload = r);
+                        const resp = await requestUrl({ url: `${PYODIDE_BASE}pyodide.js` });
+                        new Function(resp.text)();
                     }
                     // Yield to UI before heavy Pyodide load
                     await this.yieldToUI();
@@ -2796,126 +2791,9 @@ if __pd_has_matplotlib:
                 return false;
             }
 
-            // determine download url
-            let downloadUrl = '';
-            if (json.assets && json.assets.length > 0) {
-                const asset = json.assets.find((a: any) => a.name && a.name.endsWith('.zip')) || json.assets[0];
-                if (asset && asset.browser_download_url) downloadUrl = asset.browser_download_url;
-            }
-            if (!downloadUrl && json.zipball_url) downloadUrl = json.zipball_url;
-            if (!downloadUrl) {
-                new Notice(t(this.settings.language, 'update_no_asset'));
-                return false;
-            }
-
-            new Notice(t(this.settings.language, 'update_downloading'));
-            let arrayBuffer: ArrayBuffer | null = null;
-            try {
-                const dlHeaders: Record<string, string> = {};
-                if (this.settings.githubToken) dlHeaders['Authorization'] = `token ${this.settings.githubToken}`;
-                const bufRes = await fetch(downloadUrl, { headers: dlHeaders });
-                if (!bufRes.ok) {
-                    throw new Error('bad response');
-                }
-                arrayBuffer = await bufRes.arrayBuffer();
-            } catch (e) {
-                // Likely CORS blocked. Fallback: open external browser to let user download manually.
-                try { window.open(downloadUrl); } catch (ee) { /* ignore */ }
-                new Notice(t(this.settings.language, 'update_cors_blocked') + ' — ' + downloadUrl);
-                return false;
-            }
-
-            // Load JSZip dynamically if not present
-            if (!(window as any).JSZip) {
-                await new Promise<void>((resolve, reject) => {
-                    const s = document.createElement('script');
-                    s.src = 'https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js';
-                    s.onload = () => resolve();
-                    s.onerror = (e) => reject(e);
-                    document.head.appendChild(s);
-                });
-            }
-
-            const JSZip = (window as any).JSZip;
-            if (!JSZip) {
-                new Notice(t(this.settings.language, 'download_error'));
-                return false;
-            }
-
-            const zip = await JSZip.loadAsync(arrayBuffer);
-
-            // Determine if zip has top-level folder and compute prefix
-            const names = Object.keys(zip.files).filter(n => n && !n.endsWith('/'));
-            let prefix = '';
-            if (names.length > 0) {
-                const parts = names[0].split('/');
-                if (parts.length > 1) prefix = parts[0] + '/';
-            }
-
-            const targetRoot = normalizePath('.obsidian/plugins/obsidian-python-ds-studio');
-
-            // Ensure plugin folder exists
-            if (!this.app.vault.getAbstractFileByPath(targetRoot)) {
-                await this.app.vault.createFolder(targetRoot);
-            }
-
-            for (const entryName of Object.keys(zip.files)) {
-                const entry = zip.files[entryName];
-                if (entry.dir) continue;
-                // compute relative path inside plugin
-                let rel = entryName;
-                if (prefix && rel.startsWith(prefix)) rel = rel.slice(prefix.length);
-                if (!rel) continue;
-                const outPath = normalizePath(`${targetRoot}/${rel}`);
-
-                // Ensure parent folders exist
-                const parts = outPath.split('/');
-                parts.pop();
-                let cur = '';
-                for (const p of parts) {
-                    cur = cur ? `${cur}/${p}` : p;
-                    if (!this.app.vault.getAbstractFileByPath(cur)) {
-                        try { await this.app.vault.createFolder(cur); } catch (e) { /* ignore */ }
-                    }
-                }
-
-                // Decide binary or text
-                const textExts = ['.js', '.ts', '.json', '.css', '.md', '.html', '.txt'];
-                const isText = textExts.some(ext => outPath.toLowerCase().endsWith(ext));
-                if (isText) {
-                    const content = await entry.async('string');
-                    const existing = this.app.vault.getAbstractFileByPath(outPath);
-                    if (existing && existing instanceof TFile) {
-                        await this.app.vault.modify(existing, content);
-                    } else {
-                        await this.app.vault.create(outPath, content);
-                    }
-                } else {
-                    const u8 = await entry.async('uint8array');
-                    const existing = this.app.vault.getAbstractFileByPath(outPath);
-                    if (existing && existing instanceof TFile) {
-                        await this.app.vault.modify(existing, u8.buffer.slice(u8.byteOffset, u8.byteOffset + u8.byteLength as any) as any);
-                    } else {
-                        await this.app.vault.createBinary(outPath, u8.buffer.slice(u8.byteOffset, u8.byteOffset + u8.byteLength));
-                    }
-                }
-            }
-
-            new Notice(`Installed latest release ${remoteTag}. Reloading plugin...`);
-            // Try to reload plugin
-            try {
-                // plugin id assumed to be folder name
-                const pluginsApi = (this.app as any).plugins;
-                if (pluginsApi && typeof pluginsApi.reloadPlugin === 'function') {
-                    pluginsApi.reloadPlugin('obsidian-python-ds-studio');
-                } else if (pluginsApi && typeof pluginsApi.disablePlugin === 'function' && typeof pluginsApi.enablePlugin === 'function') {
-                    await pluginsApi.disablePlugin('obsidian-python-ds-studio');
-                    await pluginsApi.enablePlugin('obsidian-python-ds-studio');
-                }
-            } catch (e) {
-                console.warn('Could not reload plugin programmatically, please reload Obsidian or disable/enable the plugin manually.', e);
-            }
-
+            const releaseUrl = json.html_url || 'https://github.com/infinition/obsidian-python-ds-studio/releases/latest';
+            window.open(releaseUrl, '_blank');
+            new Notice(`New version available (${remoteTag}). Update via Obsidian Community Plugins or GitHub Releases.`);
             return true;
         } catch (e) {
             console.error('PyData: installLatestRelease', e);
@@ -3603,9 +3481,8 @@ class PyDataSettingTab extends PluginSettingTab {
         }
 
         // --- SECTION: AUTOLOAD PACKAGES ---
-        containerEl.createEl("hr");
-        const autoloadHeader = containerEl.createEl("div", { cls: "ds-pip-mem-section" });
-        autoloadHeader.createEl("h3", { text: t(this.plugin.settings.language, "autoload_pkgs") });
+        const autoloadHeader = containerEl.createDiv({ cls: "ds-pip-mem-section" });
+        new Setting(autoloadHeader).setName(t(this.plugin.settings.language, "autoload_pkgs")).setHeading();
 
         // Uninstallation Warning
         const warningBox = containerEl.createEl("div", { cls: "ds-log-entry", attr: { style: "background: rgba(255, 159, 67, 0.05); border-left: 4px solid #ff9f43; margin-bottom: 10px; cursor: default;" } });
@@ -3729,9 +3606,8 @@ except Exception as e:
         };
 
         // --- SECTION: SHOWCASE / EXAMPLES ---
-        containerEl.createEl('hr');
-        const showcaseHeader = containerEl.createEl('div', { cls: 'ds-pip-mem-section' });
-        showcaseHeader.createEl('h3', { text: 'Showcase & Examples' });
+        const showcaseHeader = containerEl.createDiv({ cls: 'ds-pip-mem-section' });
+        new Setting(showcaseHeader).setName('Showcase & examples').setHeading();
 
         const showcaseDesc = containerEl.createEl('div', { text: 'Download example .md file from the repository (Showcase_Python_DS_Studio.md)', cls: 'setting-item-description' });
         new Setting(containerEl)
@@ -3751,9 +3627,8 @@ except Exception as e:
                 }));
 
         // --- SECTION: UPDATE CHECK ---
-        containerEl.createEl('hr');
-        const updHeader = containerEl.createEl('div', { cls: 'ds-pip-mem-section' });
-        updHeader.createEl('h3', { text: 'Plugin Update' });
+        const updHeader = containerEl.createDiv({ cls: 'ds-pip-mem-section' });
+        new Setting(updHeader).setName('Updates').setHeading();
         updHeader.createEl('p', { text: 'Check Github releases for a newer version and download the release asset or zipball into your vault.' });
 
         new Setting(containerEl)

@@ -7,6 +7,8 @@ on:
 
 permissions:
   contents: write
+  id-token: write
+  attestations: write
 
 jobs:
   build:
@@ -15,6 +17,8 @@ jobs:
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
 
       - name: Setup Node.js
         uses: actions/setup-node@v4
@@ -25,53 +29,37 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
-      - name: Clean previous build
-        run: |
-          rm -rf release obsidian-python-ds-studio.zip
-          rm -f main.js
-
-      - name: Build plugin (TypeScript → JavaScript)
+      - name: Build plugin
         run: npm run build
 
-      - name: Verify build output
+      - name: Generate release notes
         run: |
-          if [ ! -f main.js ]; then
-            echo "❌ main.js was not generated"
-            exit 1
+          LAST_TAG=$(git describe --tags --abbrev=0 HEAD^ 2>/dev/null || true)
+          if [ -z "$LAST_TAG" ]; then
+            echo "## Changes" > release_notes.txt
+            echo "" >> release_notes.txt
+            echo "- Initial release" >> release_notes.txt
+          else
+            echo "## Changes" > release_notes.txt
+            echo "" >> release_notes.txt
+            git log "$LAST_TAG"..HEAD --pretty=format:"- %s" >> release_notes.txt
           fi
-          echo "✅ main.js generated"
-          ls -lh main.js
 
-      - name: Verify required files
-        run: |
-          for file in manifest.json styles.css; do
-            if [ ! -f "$file" ]; then
-              echo "❌ Missing $file"
-              exit 1
-            fi
-          done
-          echo "✅ manifest.json and styles.css found"
-
-      - name: Prepare release folder
-        run: |
-          mkdir -p release
-          cp main.js manifest.json styles.css release/
-
-      - name: Create release zip
-        run: |
-          cd release
-          zip -r ../obsidian-python-ds-studio.zip .
-          cd ..
-
-      - name: Verify release contents
-        run: |
-          unzip -l obsidian-python-ds-studio.zip
+      - name: Attest Build Provenance
+        uses: actions/attest-build-provenance@v2
+        with:
+          subject-path: |
+            main.js
+            manifest.json
+            styles.css
 
       - name: Create GitHub Release
         uses: softprops/action-gh-release@v2
         with:
+          body_path: release_notes.txt
           files: |
             main.js
             manifest.json
             styles.css
-            obsidian-python-ds-studio.zip
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

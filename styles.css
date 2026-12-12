@@ -3379,3 +3379,55 @@ th.df-col-selected {
     font-weight: 600;
     font-family: 'Fira Code', 'JetBrains Mono', 'Consolas', monospace;
 }
+
+.modal.df-viewer-modal-box {
+    width: 1200px;
+    height: 80vh;
+    max-width: 95vw;
+    max-height: 90vh;
+}
+
+.df-console-input {
+    resize: none;
+}
+
+.df-autocomplete-dropdown {
+    position: fixed;
+    z-index: 10002;
+}
+
+.df-dropdown-fixed {
+    position: fixed;
+    z-index: 10001;
+}
+
+.ds-log-time {
+    font-size: 0.8em;
+    color: var(--text-muted);
+}
+
+.ds-log-error-box {
+    background: var(--background-modifier-error, #3a2323);
+    color: var(--text-error, #ffb3b3);
+    padding: 1em;
+    border-radius: 8px;
+    white-space: pre-wrap;
+    word-break: break-word;
+    overflow-wrap: anywhere;
+}
+
+.ds-log-title-error {
+    color: var(--text-error);
+}
+
+.df-input-auto-height {
+    height: auto;
+}
+
+.df-dropdown-up {
+    top: auto;
+}
+
+.df-dropdown-down {
+    bottom: auto;
+}

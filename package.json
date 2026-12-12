@@ -1,6 +1,6 @@
 {
   "name": "obsidian-python-ds-studio",
-  "version": "1.4.2",
+  "version": "1.4.3",
   "description": "Obsidian Data Science Plugin with Pyodide",
   "main": "main.js",
   "scripts": {

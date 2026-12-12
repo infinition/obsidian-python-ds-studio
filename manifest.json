@@ -1,8 +1,8 @@
 {
     "id": "python-ds-studio",
     "name": "Python DS Studio",
-    "version": "1.4.2",
-    "minAppVersion": "1.5.0",
+    "version": "1.4.3",
+    "minAppVersion": "1.8.0",
     "description": "High-performance Python Data Science environment with Pyodide integration.",
     "author": "Fabien Polly (Infinition)",
     "authorUrl": "https://github.com/infinition",

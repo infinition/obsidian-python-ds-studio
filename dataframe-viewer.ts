@@ -8,6 +8,12 @@
 import { App, Modal, Notice, setIcon } from 'obsidian';
 import { t } from './i18n';
 
+function setParsedHtml(target: HTMLElement, html: string): void {
+    const doc = new DOMParser().parseFromString(html, 'text/html');
+    const nodes = Array.from(doc.body.childNodes).map(node => document.importNode(node, true));
+    target.replaceChildren(...nodes);
+}
+
 export interface DataFrameData {
     columns: string[];
     data: any[][];
@@ -139,10 +145,7 @@ export class DataFrameViewerModal extends Modal {
         // Set initial size
         const modalEl = this.containerEl.querySelector('.modal') as HTMLElement;
         if (modalEl) {
-            modalEl.style.width = '1200px';
-            modalEl.style.height = '80vh';
-            modalEl.style.maxWidth = '95vw';
-            modalEl.style.maxHeight = '90vh';
+            modalEl.addClass('df-viewer-modal-box');
         }
         
     this.renderModal(false);
@@ -646,11 +649,12 @@ export class DataFrameViewerModal extends Modal {
         commandInput.setAttr('autocorrect', 'off');
         commandInput.setAttr('autocapitalize', 'off');
         commandInput.setAttribute('title', 'Type a Python command and press Enter to execute. Shift+Enter = nouvelle ligne.');
-        commandInput.style.resize = 'none';
         // Auto-resize function
         const autoResize = () => {
-            commandInput.style.height = 'auto';
-            commandInput.style.height = (commandInput.scrollHeight) + 'px';
+            commandInput.addClass('df-input-auto-height');
+            const nextHeight = `${commandInput.scrollHeight}px`;
+            commandInput.removeClass('df-input-auto-height');
+            commandInput.setCssProps({ height: nextHeight });
         };
         commandInput.addEventListener('input', autoResize);
         setTimeout(autoResize, 1);
@@ -1420,13 +1424,12 @@ export class DataFrameViewerModal extends Modal {
         
         const rect = input.getBoundingClientRect();
         
-        this.autocompleteContainer = document.createElement('div');
-        this.autocompleteContainer.className = 'df-autocomplete-dropdown';
-        this.autocompleteContainer.style.position = 'fixed';
-        this.autocompleteContainer.style.left = rect.left + 'px';
-        this.autocompleteContainer.style.bottom = (window.innerHeight - rect.top + 5) + 'px';
-        this.autocompleteContainer.style.minWidth = Math.max(rect.width, 280) + 'px';
-        this.autocompleteContainer.style.zIndex = '10002';
+        this.autocompleteContainer = createDiv({ cls: 'df-autocomplete-dropdown' });
+        this.autocompleteContainer.setCssProps({
+            left: `${rect.left}px`,
+            bottom: `${window.innerHeight - rect.top + 5}px`,
+            'min-width': `${Math.max(rect.width, 280)}px`
+        });
         
         suggestions.forEach((suggestion, idx) => {
             const category = this.categorizeSuggestion(suggestion);
@@ -1448,10 +1451,10 @@ export class DataFrameViewerModal extends Modal {
             
             if (matchIdx >= 0 && inputText.length > 0) {
                 const matchLen = inputText.split(/[\s.(\[]+/).pop()?.length || 0;
-                textSpan.innerHTML = 
-                    this.escapeHtml(suggestion.substring(0, matchIdx)) +
-                    `<strong>${this.escapeHtml(suggestion.substring(matchIdx, matchIdx + matchLen))}</strong>` +
-                    this.escapeHtml(suggestion.substring(matchIdx + matchLen));
+                textSpan.empty();
+                textSpan.appendText(suggestion.substring(0, matchIdx));
+                textSpan.createEl('strong', { text: suggestion.substring(matchIdx, matchIdx + matchLen) });
+                textSpan.appendText(suggestion.substring(matchIdx + matchLen));
             } else {
                 textSpan.textContent = suggestion;
             }
@@ -1534,8 +1537,7 @@ export class DataFrameViewerModal extends Modal {
         const menuWidth = 250; // Estimated max width
         const margin = 10;
         
-        menu.style.position = 'fixed';
-        menu.style.zIndex = '10001';
+        menu.addClass('df-dropdown-fixed');
         
         // Calculate available space above and below
         const spaceBelow = viewportHeight - targetRect.bottom - margin;
@@ -1544,14 +1546,20 @@ export class DataFrameViewerModal extends Modal {
         // Decide whether to show above or below
         if (preferUp || (spaceBelow < menuHeight && spaceAbove > spaceBelow)) {
             // Show above
-            menu.style.bottom = (viewportHeight - targetRect.top + 5) + 'px';
-            menu.style.top = 'auto';
-            menu.style.maxHeight = Math.min(spaceAbove - margin, 400) + 'px';
+            menu.addClass('df-dropdown-up');
+            menu.removeClass('df-dropdown-down');
+            menu.setCssProps({
+                bottom: `${viewportHeight - targetRect.top + 5}px`,
+                'max-height': `${Math.min(spaceAbove - margin, 400)}px`
+            });
         } else {
             // Show below (default)
-            menu.style.top = (targetRect.bottom + 5) + 'px';
-            menu.style.bottom = 'auto';
-            menu.style.maxHeight = Math.min(spaceBelow - margin, 400) + 'px';
+            menu.addClass('df-dropdown-down');
+            menu.removeClass('df-dropdown-up');
+            menu.setCssProps({
+                top: `${targetRect.bottom + 5}px`,
+                'max-height': `${Math.min(spaceBelow - margin, 400)}px`
+            });
         }
         
         // Horizontal positioning - prevent overflow right
@@ -3098,7 +3106,7 @@ print(__df_to_json(${varName}))
             const cmdContainer = entry.createEl('div', { cls: 'df-console-cmd-container' });
             const cmdLabel = cmdContainer.createEl('span', { text: '>>> ', cls: 'df-console-prompt' });
             const cmdCode = cmdContainer.createEl('code', { cls: 'df-console-code' });
-            cmdCode.innerHTML = this.highlightPythonSyntax(text);
+            setParsedHtml(cmdCode, this.highlightPythonSyntax(text));
             
             // Copy button for command
             const btnCopy = cmdContainer.createEl('button', { cls: 'df-console-copy-btn' });
@@ -3159,7 +3167,7 @@ print(__df_to_json(${varName}))
                 const settings = this.outputHeatmapSettings.get(outputId)!;
                 const colorizedHtml = this.colorizeTableOutput(text, settings);
                 const newPre = tableContainer.createEl('pre', { cls: 'df-console-pre df-heatmap-enabled df-heatmap-interactive' });
-                newPre.innerHTML = colorizedHtml;
+                setParsedHtml(newPre, colorizedHtml);
                 
                 // Add click handlers for cells to toggle exclusion
                 this.setupHeatmapInteraction(newPre, outputId, text, renderContent);
@@ -3180,7 +3188,7 @@ print(__df_to_json(${varName}))
             const settings = this.outputHeatmapSettings.get(outputId)!;
             const colorizedHtml = this.colorizeTableOutput(text, settings);
             const pre = tableContainer.createEl('pre', { cls: 'df-console-pre df-heatmap-enabled df-heatmap-interactive' });
-            pre.innerHTML = colorizedHtml;
+            setParsedHtml(pre, colorizedHtml);
             this.setupHeatmapInteraction(pre, outputId, text, renderContent);
         } else {
             const pre = tableContainer.createEl('pre', { cls: 'df-console-pre' });
@@ -4072,10 +4080,11 @@ print("EXCEL_BASE64:" + base64.b64encode(buffer.read()).decode())
         }
         
         // Position menu
-        menu.style.position = 'fixed';
-        menu.style.left = `${e.clientX}px`;
-        menu.style.top = `${e.clientY}px`;
-        menu.style.zIndex = '10001';
+        menu.addClass('df-dropdown-fixed');
+        menu.setCssProps({
+            left: `${e.clientX}px`,
+            top: `${e.clientY}px`
+        });
         
         document.body.appendChild(menu);
         
@@ -4267,7 +4276,7 @@ print(f"Deleted column '${colName}'")
                 while (td.firstChild) {
                     td.removeChild(td.firstChild);
                 }
-                td.innerHTML = originalContent;
+                setParsedHtml(td, originalContent);
             }
         };
         
@@ -4280,7 +4289,7 @@ print(f"Deleted column '${colName}'")
             while (td.firstChild) {
                 td.removeChild(td.firstChild);
             }
-            td.innerHTML = originalContent;
+            setParsedHtml(td, originalContent);
         };
         
         input.onblur = () => {
