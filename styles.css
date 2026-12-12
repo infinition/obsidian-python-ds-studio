@@ -3389,16 +3389,26 @@ th.df-col-selected {
 
 .df-console-input {
     resize: none;
+    height: var(--df-cmd-height, auto);
 }
 
 .df-autocomplete-dropdown {
     position: fixed;
     z-index: 10002;
+    left: var(--df-ac-left, 0px);
+    bottom: var(--df-ac-bottom, 0px);
+    min-width: var(--df-ac-min-width, 280px);
 }
 
 .df-dropdown-fixed {
     position: fixed;
     z-index: 10001;
+    max-height: var(--df-dd-max-height, 400px);
+}
+
+.df-context-menu-pos {
+    left: var(--df-ctx-left, 0px);
+    top: var(--df-ctx-top, 0px);
 }
 
 .ds-log-time {
@@ -3426,8 +3436,10 @@ th.df-col-selected {
 
 .df-dropdown-up {
     top: auto;
+    bottom: var(--df-dd-bottom, 0px);
 }
 
 .df-dropdown-down {
     bottom: auto;
+    top: var(--df-dd-top, 0px);
 }

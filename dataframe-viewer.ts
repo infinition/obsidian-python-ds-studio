@@ -654,7 +654,7 @@ export class DataFrameViewerModal extends Modal {
             commandInput.addClass('df-input-auto-height');
             const nextHeight = `${commandInput.scrollHeight}px`;
             commandInput.removeClass('df-input-auto-height');
-            commandInput.setCssProps({ height: nextHeight });
+            commandInput.setCssProps({ '--df-cmd-height': nextHeight });
         };
         commandInput.addEventListener('input', autoResize);
         setTimeout(autoResize, 1);
@@ -1426,9 +1426,9 @@ export class DataFrameViewerModal extends Modal {
         
         this.autocompleteContainer = createDiv({ cls: 'df-autocomplete-dropdown' });
         this.autocompleteContainer.setCssProps({
-            left: `${rect.left}px`,
-            bottom: `${window.innerHeight - rect.top + 5}px`,
-            'min-width': `${Math.max(rect.width, 280)}px`
+            '--df-ac-left': `${rect.left}px`,
+            '--df-ac-bottom': `${window.innerHeight - rect.top + 5}px`,
+            '--df-ac-min-width': `${Math.max(rect.width, 280)}px`
         });
         
         suggestions.forEach((suggestion, idx) => {
@@ -1549,16 +1549,16 @@ export class DataFrameViewerModal extends Modal {
             menu.addClass('df-dropdown-up');
             menu.removeClass('df-dropdown-down');
             menu.setCssProps({
-                bottom: `${viewportHeight - targetRect.top + 5}px`,
-                'max-height': `${Math.min(spaceAbove - margin, 400)}px`
+                '--df-dd-bottom': `${viewportHeight - targetRect.top + 5}px`,
+                '--df-dd-max-height': `${Math.min(spaceAbove - margin, 400)}px`
             });
         } else {
             // Show below (default)
             menu.addClass('df-dropdown-down');
             menu.removeClass('df-dropdown-up');
             menu.setCssProps({
-                top: `${targetRect.bottom + 5}px`,
-                'max-height': `${Math.min(spaceBelow - margin, 400)}px`
+                '--df-dd-top': `${targetRect.bottom + 5}px`,
+                '--df-dd-max-height': `${Math.min(spaceBelow - margin, 400)}px`
             });
         }
         
@@ -4081,9 +4081,10 @@ print("EXCEL_BASE64:" + base64.b64encode(buffer.read()).decode())
         
         // Position menu
         menu.addClass('df-dropdown-fixed');
+        menu.addClass('df-context-menu-pos');
         menu.setCssProps({
-            left: `${e.clientX}px`,
-            top: `${e.clientY}px`
+            '--df-ctx-left': `${e.clientX}px`,
+            '--df-ctx-top': `${e.clientY}px`
         });
         
         document.body.appendChild(menu);
